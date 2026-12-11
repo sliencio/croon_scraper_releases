@@ -94,7 +94,7 @@
       "cover_url": "https://example.com/cover.jpg",
       "album": "潮汐之间",
       "album_artist": "林屿",
-      "album_id": "qq:123456",
+      "album_id": "source:123456",
       "lyrics": "[00:12.00]第一句歌词",
       "duration_ms": 208000
     }
