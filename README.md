@@ -1,8 +1,18 @@
-# Croon 官方刮削器
+# Croon 元数据刮削器
 
-在 [Releases](https://github.com/sliencio/croon_scraper_releases/releases) 下载适合当前 Croon Server 版本的 `.croonplugin` 文件，再到管理后台的「刮削插件」页面上传。现有官方插件可以通过「替换插件文件 / 替换 WASM」升级，自定义插件可直接上传 `.wasm` 文件。
+Croon Server 的刮削插件源码、插件协议说明和官方加密打包工具。
 
-本页同时说明如何自己编写一个 WASM 刮削插件。
+在 [Releases](https://github.com/sliencio/croon_scraper_releases/releases) 下载适合当前 Croon Server 版本的 `.croonplugin` 文件，再到管理后台的「刮削插件」页面上传。本页同时说明如何自己编写一个 WASM 刮削插件。
+
+## 目录
+
+| 路径 | 内容 |
+| --- | --- |
+| `audiobook-wasm` | 有声书插件源码 |
+| `china-music-wasm` | 音乐插件源码 |
+| `official` | 加密插件包与各平台解包器的构建工具 |
+| `docs` | 构建、验证和官方发布流程 |
+| `.github/workflows` | 官方插件与解包器的构建发布工作流 |
 
 ## 官方插件
 
@@ -244,7 +254,7 @@ fn get_json(url: &str, timeout_ms: u32) -> Result<Value, &'static str> {
 - 请求体上限 1 MiB，响应体上限 4 MiB，请求头最多 32 个、合计 16 KiB。
 - 只能访问 `http`/`https`，URL 里不能带用户名密码。
 - 保留的连接控制请求头（如 `Host`、`Connection`）不能由插件设置。
-- 一次刮削总共只有 30 秒，多步抓取要给每一步单独设 `timeout_ms`，并给剩余时间留余量。
+- 一次刮削总共只有 30 秒，多步抓取要给每一步单独设 `timeout_ms`，并给剩余时间留余量（官方有声书插件的做法是记录开始时间，动态缩小后续请求的超时）。
 
 ### 匹配和返回值的写法
 
@@ -261,6 +271,8 @@ fn get_json(url: &str, timeout_ms: u32) -> Result<Value, &'static str> {
 7. **同一专辑给相同的 `album_id`**，服务端用它归组；没有 ID 时只能用专辑名和专辑艺人。
 8. **按来源的相关性顺序返回多个候选**，不要自己只留一个，用户可能在多个版本里挑演播。
 
+有声书和音乐插件的现成实现可以直接当模板：`audiobook-wasm/src/` 和 `china-music-wasm/src/`，测试里也写了不少匹配用例。
+
 ### 构建
 
 需要 Rust 和 `wasm32-wasip1` 目标：
@@ -270,7 +282,7 @@ rustup target add wasm32-wasip1
 cargo build --release --target wasm32-wasip1
 ```
 
-产物在 `target/wasm32-wasip1/release/<crate名>.wasm`。
+产物在 `target/wasm32-wasip1/release/<crate名>.wasm`。官方插件的完整构建和测试命令见 「构建与验证」。
 
 其他语言同样可以写：
 
@@ -308,8 +320,8 @@ curl -X PUT http://<host>:4966/plugins/<id>/wasm \
 
 调试时：
 
-- 先在本地用真实响应的 fixture 测解析和匹配逻辑，不要每次改一行都重新上传。
-- 上传后用一本测试书或一首测试歌实际刮一次，核对作者、演播、专辑、封面和歌词。第三方来源的现场可用性取决于 NAS 网络和上游服务，和本地测试是两回事。
+- 先在本地 `cargo test` 用真实响应的 fixture 测解析和匹配逻辑，不要每次改一行都重新上传。
+- 上传后用一本测试书或一首测试歌实际刮一次，核对作者、演播、专辑、封面和歌词。第三方来源的现场可用性取决于 NAS 网络和上游服务，和源码测试是两回事。
 - 插件里的 `croon.log` 会写进服务端日志，按插件名过滤即可；返回 `0` 时服务端也会记一条。
 - 插件注册时的配置通过 `croon.config()` 读取，可以用来放上游地址或 API Key，改配置不用重新编译。
 
@@ -324,4 +336,10 @@ curl -X PUT http://<host>:4966/plugins/<id>/wasm \
 
 ### 官方插件与自建插件的区别
 
-自己写的 `.wasm` 直接上传即可，不加密、不签名，功能上和官方包没有差别。官方 `.croonplugin` 只是多了一层加密和签名：后台显示「官方」标记和包内版本，适用类型由包内清单决定，不能修改。加密用于区分官方分发和自建插件、防止包被改过，不提供保密性——解包器运行在用户自己的机器上，运行时仍能取出密钥和解密结果。
+自己写的 `.wasm` 直接上传即可，不加密、不签名，功能上和官方包没有差别。官方 `.croonplugin` 只是多了一层加密和签名：后台显示「官方」标记和包内版本，适用类型由包内清单决定，不能修改。加密的作用是区分官方分发和自建插件、防止包被改过，不是保密——解包器跑在用户自己的机器上，运行时仍能取出密钥和解密结果。
+
+加密插件包、解包器的构建和密钥配置见 「官方插件发布」，工具在 `official`。
+
+## 历史归档
+
+已下线的单源和补源插件以及它们的 WASM、源码和旧构建说明保留在归档中，不再维护。
